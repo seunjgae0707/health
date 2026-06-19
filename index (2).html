@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>운동 기록 트래커</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a1a;
+    --muted: #888880;
+    --blue: #378ADD;
+    --orange: #D85A30;
+    --green: #1D9E75;
+    --red: #E24B4A;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .container { max-width: 860px; margin: 0 auto; }
+
+  header { margin-bottom: 2rem; }
+  header h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.5px; }
+  header p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 1.5rem;
+  }
+  @media (max-width: 600px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+
+  .card {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.9rem 1rem;
+  }
+  .card-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .card-val { font-size: 22px; font-weight: 600; }
+  .card-diff { font-size: 12px; margin-top: 3px; }
+  .diff-down { color: var(--green); }
+  .diff-up { color: var(--red); }
+
+  .panel {
+    background: var(--surface);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .panel-title { font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .add-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input {
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    font-size: 14px;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    width: 110px;
+    transition: border-color 0.15s;
+  }
+  .field input[type=date] { width: 150px; }
+  .field input:focus { border-color: var(--blue); }
+
+  button.add-btn {
+    padding: 8px 20px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: var(--text);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    height: 38px;
+    transition: opacity 0.15s;
+  }
+  button.add-btn:hover { opacity: 0.8; }
+
+  .legend {
+    display: flex;
+    gap: 18px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .leg-line { width: 22px; height: 2px; display: inline-block; border-radius: 1px; }
+  .leg-dashed { width: 22px; height: 0; display: inline-block; border-top: 2px dashed var(--orange); }
+
+  .chart-wrap { position: relative; width: 100%; height: 280px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { text-align: left; color: var(--muted); font-weight: 400; padding: 6px 10px; border-bottom: 0.5px solid var(--border); }
+  tbody td { padding: 8px 10px; border-bottom: 0.5px solid var(--border); color: var(--text); }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--bg); }
+
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+  .badge-down { background: #e1f5ee; color: #0f6e56; }
+  .badge-up   { background: #fcebeb; color: #a32d2d; }
+  .badge-neutral { background: #f1efe8; color: #5f5e5a; }
+
+  .del-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 16px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .del-btn:hover { color: var(--red); background: #fcebeb; }
+
+  .export-row { display: flex; gap: 8px; margin-top: 1rem; }
+  button.sec-btn {
+    padding: 7px 16px;
+    border-radius: var(--radius-sm);
+    border: 0.5px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button.sec-btn:hover { background: var(--bg); }
+
+  .empty { text-align: center; padding: 2rem; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>운동 기록 트래커</h1>
+    <p>체중 · 체지방률 변화를 기록하고 추이를 확인하세요</p>
+  </header>
+
+  <div class="cards" id="summaryCards">
+    <div class="card"><p class="card-label">현재 체중</p><p class="card-val">—</p></div>
+    <div class="card"><p class="card-label">체지방률</p><p class="card-val">—</p></div>
+    <div class="card"><p class="card-label">체지방량</p><p class="card-val">—</p></div>
+    <div class="card"><p class="card-label">근육량</p><p class="card-val">—</p></div>
+  </div>
+
+  <div class="panel">
+    <p class="panel-title">새 기록 추가</p>
+    <div class="add-row">
+      <div class="field"><label>날짜</label><input type="date" id="inDate"></div>
+      <div class="field"><label>체중 (kg)</label><input type="number" id="inWeight" placeholder="72.5" step="0.1" min="30" max="250"></div>
+      <div class="field"><label>체지방률 (%)</label><input type="number" id="inFat" placeholder="18.5" step="0.1" min="3" max="60"></div>
+      <div class="field"><label>운동 시간 (분)</label><input type="number" id="inExercise" placeholder="60" step="1" min="0"></div>
+      <button class="add-btn" onclick="addEntry()">기록 추가</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="panel-title">추이 그래프</p>
+    <div class="legend">
+      <span><span class="leg-line" style="background:var(--blue);"></span>체중 (kg)</span>
+      <span><span class="leg-dashed"></span>체지방률 (%)</span>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="fitnessChart" role="img" aria-label="체중과 체지방률 변화 추이 그래프">체중과 체지방률 추이 데이터</canvas>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="panel-title">기록 목록</p>
+    <div id="tableWrap">
+      <p class="empty">아직 기록이 없습니다. 위에서 첫 번째 기록을 추가해 보세요.</p>
+    </div>
+    <div class="export-row">
+      <button class="sec-btn" onclick="exportCSV()">CSV로 내보내기</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const STORAGE_KEY = 'fitness_records_v1';
+
+function load() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
+
+let records = load();
+if (!records.length) {
+  records = [
+    { date: '2025-04-01', weight: 78.0, fat: 22.0, exercise: 0 },
+    { date: '2025-04-08', weight: 77.4, fat: 21.5, exercise: 45 },
+    { date: '2025-04-15', weight: 76.8, fat: 21.0, exercise: 60 },
+    { date: '2025-04-22', weight: 76.2, fat: 20.5, exercise: 50 },
+    { date: '2025-05-01', weight: 75.5, fat: 20.0, exercise: 70 },
+    { date: '2025-05-10', weight: 74.9, fat: 19.4, exercise: 60 },
+    { date: '2025-05-20', weight: 74.2, fat: 18.8, exercise: 75 },
+    { date: '2025-06-01', weight: 73.6, fat: 18.2, exercise: 80 },
+    { date: '2025-06-10', weight: 73.0, fat: 17.8, exercise: 90 },
+  ];
+  save();
+}
+
+let chart = null;
+
+function sorted() { return [...records].sort((a,b) => a.date.localeCompare(b.date)); }
+
+function renderCards() {
+  const s = sorted();
+  const el = document.getElementById('summaryCards');
+  if (!s.length) {
+    el.innerHTML = '<div class="card"><p class="card-label">현재 체중</p><p class="card-val">—</p></div>'.repeat(4);
+    return;
+  }
+  const first = s[0], last = s[s.length-1];
+  const wDiff = (last.weight - first.weight).toFixed(1);
+  const fDiff = (last.fat - first.fat).toFixed(1);
+  const fatKg = (last.weight * last.fat / 100).toFixed(1);
+  const muscle = (last.weight * (1 - last.fat/100)).toFixed(1);
+  const wSign = wDiff > 0 ? '+' : '';
+  const fSign = fDiff > 0 ? '+' : '';
+  const wCls = wDiff > 0 ? 'diff-up' : 'diff-down';
+  const fCls = fDiff > 0 ? 'diff-up' : 'diff-down';
+  el.innerHTML = `
+    <div class="card"><p class="card-label">현재 체중</p><p class="card-val">${parseFloat(last.weight).toFixed(1)} kg</p><p class="card-diff ${wCls}">${wSign}${wDiff} kg 시작 대비</p></div>
+    <div class="card"><p class="card-label">체지방률</p><p class="card-val">${parseFloat(last.fat).toFixed(1)} %</p><p class="card-diff ${fCls}">${fSign}${fDiff}% 시작 대비</p></div>
+    <div class="card"><p class="card-label">체지방량</p><p class="card-val">${fatKg} kg</p><p class="card-diff" style="color:var(--muted)">현재 기준</p></div>
+    <div class="card"><p class="card-label">근육량</p><p class="card-val">${muscle} kg</p><p class="card-diff" style="color:var(--muted)">현재 기준</p></div>`;
+}
+
+function renderChart() {
+  const s = sorted();
+  const labels = s.map(r => r.date.slice(5));
+  const weights = s.map(r => r.weight);
+  const fats = s.map(r => r.fat);
+  const ctx = document.getElementById('fitnessChart');
+  if (chart) { chart.destroy(); }
+  chart = new Chart(ctx, {
+    data: {
+      labels,
+      datasets: [
+        { type:'line', label:'체중 (kg)', data: weights,
+          borderColor:'#378ADD', backgroundColor:'transparent',
+          borderWidth:2, pointRadius:4, pointBackgroundColor:'#378ADD',
+          yAxisID:'y', tension:0.3 },
+        { type:'line', label:'체지방률 (%)', data: fats,
+          borderColor:'#D85A30', backgroundColor:'transparent',
+          borderWidth:2, borderDash:[5,4], pointRadius:4,
+          pointBackgroundColor:'#D85A30', pointStyle:'triangle',
+          yAxisID:'y2', tension:0.3 },
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ ticks:{ color:'#888', autoSkip:true, maxRotation:30 }, grid:{ display:false } },
+        y:{ position:'left', ticks:{ color:'#378ADD', callback: v => v+'kg' }, grid:{ color:'rgba(0,0,0,0.06)' } },
+        y2:{ position:'right', ticks:{ color:'#D85A30', callback: v => v+'%' }, grid:{ display:false } },
+      }
+    }
+  });
+}
+
+function renderTable() {
+  const s = sorted().reverse();
+  const wrap = document.getElementById('tableWrap');
+  if (!s.length) {
+    wrap.innerHTML = '<p class="empty">아직 기록이 없습니다. 위에서 첫 번째 기록을 추가해 보세요.</p>';
+    return;
+  }
+  const rows = s.map(r => {
+    const fatKg = (r.weight * r.fat / 100).toFixed(1);
+    const muscle = (r.weight * (1 - r.fat/100)).toFixed(1);
+    const idx = records.indexOf(r);
+    return `<tr>
+      <td>${r.date}</td>
+      <td>${parseFloat(r.weight).toFixed(1)} kg</td>
+      <td>${parseFloat(r.fat).toFixed(1)} %</td>
+      <td>${fatKg} kg</td>
+      <td>${muscle} kg</td>
+      <td>${r.exercise ? r.exercise + '분' : '—'}</td>
+      <td><button class="del-btn" onclick="deleteEntry(${idx})" title="삭제">✕</button></td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML = `<table>
+    <thead><tr><th>날짜</th><th>체중</th><th>체지방률</th><th>체지방량</th><th>근육량</th><th>운동</th><th></th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function renderAll() { renderCards(); renderChart(); renderTable(); }
+
+function addEntry() {
+  const date = document.getElementById('inDate').value;
+  const weight = parseFloat(document.getElementById('inWeight').value);
+  const fat = parseFloat(document.getElementById('inFat').value);
+  const exercise = parseInt(document.getElementById('inExercise').value) || 0;
+  if (!date || isNaN(weight) || isNaN(fat)) {
+    alert('날짜, 체중, 체지방률을 모두 입력해 주세요.');
+    return;
+  }
+  records.push({ date, weight, fat, exercise });
+  save();
+  document.getElementById('inWeight').value = '';
+  document.getElementById('inFat').value = '';
+  document.getElementById('inExercise').value = '';
+  renderAll();
+}
+
+function deleteEntry(i) {
+  if (!confirm('이 기록을 삭제할까요?')) return;
+  records.splice(i, 1);
+  save();
+  renderAll();
+}
+
+function exportCSV() {
+  const s = sorted();
+  const header = '날짜,체중(kg),체지방률(%),체지방량(kg),근육량(kg),운동시간(분)';
+  const rows = s.map(r => {
+    const fatKg = (r.weight * r.fat / 100).toFixed(1);
+    const muscle = (r.weight * (1 - r.fat/100)).toFixed(1);
+    return `${r.date},${r.weight},${r.fat},${fatKg},${muscle},${r.exercise||0}`;
+  });
+  const csv = [header, ...rows].join('\n');
+  const blob = new Blob(['\uFEFF'+csv], { type:'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'fitness_records.csv';
+  a.click(); URL.revokeObjectURL(url);
+}
+
+document.getElementById('inDate').value = new Date().toISOString().slice(0,10);
+renderAll();
+</script>
+</body>
+</html>
